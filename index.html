@@ -98,17 +98,16 @@ Travel:['#B78CFF','suitcase|luggage|carry on|travel pillow|passport holder|packi
 Other:['#C9C9D6','',[]]};
 const MON=['January','February','March','April','May','June','July','August','September','October','November','December'];
 const MTXT=['Winter sales, furniture, toys','Winter clothes, TVs','Luggage, jewellery','DIY, paint','Small kitchen appliances, mattresses','Laptops, power tools','Video games','Summer clothes, garden, school supplies','Bikes, older iPhones','Outdoor furniture','Tech, beauty, toys, clothes','Fitness, decorations after the 25th'];
-const QS=[['When do I need it?',['This week','This month','3 months','No rush'],[0,0,0,0]],
+const QS=[['When do I need it?',['1 week','1 month','3 months','No rush'],[0,0,0,0]],
 ['Do I own one already?',['No','Worn out','Yes'],[3,3,0]],
 ['How often will I use it?',['Daily','Weekly','Rarely'],[3,2,0]],
-['What if I don’t buy it?',['Problem','Annoying','Nothing'],[3,1,0]],
-['Where did the idea come from?',['I needed it','I saw it'],[1,0]]];
+['What if I don’t buy it?',['Problem','Annoying','Nothing'],[3,1,0]]];
 const NEEDBY=[7,30,90,null],USES=[365,52,6];
 const COL={Emergency:'#FF5A5A',Need:'#C6FF00',Want:'#FF4FB0'};
 let S=load();
 function blank(){return{v:1,wait:{Need:7,Want:30},items:[]}}
-function valid(o){return o&&Array.isArray(o.items)&&o.items.every(x=>x&&typeof x.id==='string'&&/^[a-z0-9]+$/.test(x.id)&&typeof x.name==='string'&&/^\d{4}-\d\d-\d\d$/.test(x.added)&&Array.isArray(x.a)&&x.a.length===5&&x.a.every((v,i)=>QS[i][1][v]!==undefined)&&Array.isArray(x.shops)&&x.shops.length&&x.shops.every(s=>Number.isFinite(s.p))&&Array.isArray(x.hist)&&x.hist.length&&x.hist.every(h=>Number.isFinite(h.p)&&/^\d{4}-\d\d-\d\d$/.test(h.d)))}
-function norm(o){const b=blank();o.wait=Object.assign(b.wait,o.wait);['Need','Want'].forEach(k=>{if(!Number.isInteger(o.wait[k])||o.wait[k]<0)o.wait[k]=blank().wait[k]});o.items.forEach(x=>{if(!CATS[x.cat])x.cat='Other'});return o}
+function valid(o){return o&&Array.isArray(o.items)&&o.items.every(x=>x&&typeof x.id==='string'&&/^[a-z0-9]+$/.test(x.id)&&typeof x.name==='string'&&/^\d{4}-\d\d-\d\d$/.test(x.added)&&Array.isArray(x.a)&&x.a.length>=4&&x.a.slice(0,4).every((v,i)=>QS[i][1][v]!==undefined)&&Array.isArray(x.shops)&&x.shops.length&&x.shops.every(s=>Number.isFinite(s.p))&&Array.isArray(x.hist)&&x.hist.length&&x.hist.every(h=>Number.isFinite(h.p)&&/^\d{4}-\d\d-\d\d$/.test(h.d)))}
+function norm(o){const b=blank();o.wait=Object.assign(b.wait,o.wait);['Need','Want'].forEach(k=>{if(!Number.isInteger(o.wait[k])||o.wait[k]<0)o.wait[k]=blank().wait[k]});o.items.forEach(x=>{x.a=x.a.slice(0,4);if(!CATS[x.cat])x.cat='Other'});return o}
 function load(){try{const o=JSON.parse(localStorage.getItem(KEY));if(valid(o))return norm(o)}catch(e){}return blank()}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){toast('Could not save')}}
 /* ---------- helpers ---------- */
@@ -137,10 +136,11 @@ function bf(y){const f=new Date(y,10,1,12).getDay();return iso(new Date(y,10,1+(
 function win(y,m){if(m===10){const b=bf(y);return{s:plus(b,-7),e:plus(b,3),m}}return{s:iso(new Date(y,m,1,12)),e:iso(new Date(y,m+1,0,12)),m}}
 function sale(x,t){const y=D(t).getFullYear();return months(x).flatMap(m=>[win(y,m),win(y+1,m)]).filter(w=>w.e>=t).sort((a,b)=>a.s<b.s?-1:1)[0]||null}
 function verdict(x,t=today()){
- const k=kindOf(x.a),un=plus(x.added,waitOf(k)),p=cur(x),h=hi(x),nb=NEEDBY[x.a[0]],by=nb==null?plus(un,180):plus(x.added,nb);
+ const k=kindOf(x.a),un=plus(x.added,waitOf(k)),p=cur(x),h=hi(x),nb=NEEDBY[x.a[0]],by=nb==null?plus(x.afterDone>un?x.afterDone:un,180):plus(x.added,nb);
  const buy=w=>({s:'buy',why:w,un}),hold=(u,w)=>({s:'hold',until:u,why:w,un});
  if(k==='Emergency')return buy('Emergency');
  const sl=sale(x,t<un?un:t),at=sl&&(sl.m===10?'Black Friday':MON[sl.m]);
+ if(goal(x))return{s:'goal',un,why:'After '+x.after};
  if(t<un)return{s:'wait',until:un,un,why:sl&&sl.s<=by?'best in '+at:'any time'};
  if(x.target&&p<=x.target)return buy('At your target');
  if(p<=h*.8)return buy(Math.round((1-p/h)*100)+'% below the highest');
@@ -149,6 +149,7 @@ function verdict(x,t=today()){
  if(sl&&sl.s<=by)return hold(sl.s,'Usually cheaper in '+at);
  if(x.target&&nb==null)return hold(by,'Above your target');
  return buy(sl?(nb==null?'Next sale is too far away':'Needed before the next sale'):'No sale to wait for')}
+const goal=x=>!!x.after&&!x.afterDone;
 const live=()=>S.items.filter(x=>!x.done),find=id=>S.items.find(x=>x.id===id);
 function record(x){const t=today(),p=cur(x),l=x.hist[x.hist.length-1];if(l.d===t)l.p=p;else x.hist.push({d:t,p})}
 /* ---------- state ---------- */
@@ -157,29 +158,29 @@ const go=h=>{location.hash=h};
 /* ---------- views ---------- */
 function list(){
  let all=live(),t=today();if(cat!=='All'&&!all.some(x=>x.cat===cat))cat='All';
- const sh=all.filter(x=>cat==='All'||x.cat===cat).map(x=>({x,v:verdict(x)})),rd=sh.filter(o=>o.v.s==='buy'),w=sh.filter(o=>o.v.s!=='buy').sort((a,b)=>a.v.until<b.v.until?-1:1);
+ const sh=all.filter(x=>cat==='All'||x.cat===cat).map(x=>({x,v:verdict(x)})),rd=sh.filter(o=>o.v.s==='buy'),w=sh.filter(o=>o.v.s!=='buy').sort((a,b)=>(a.v.until||'9')<(b.v.until||'9')?-1:1);
  const used=Object.keys(CATS).filter(c=>all.some(x=>x.cat===c));
  return`<div class="p"><div class="top"><h1 style="font:600 17px var(--U);letter-spacing:0">Wishlist</h1><button class="sq" data-a="go" data-h="settings" aria-label="Settings">${I('M4 7h10M18 7h2M4 17h2M10 17h10','<circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>')}</button></div>
  <div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap"><div class="n" style="font-size:clamp(40px,14vw,58px);line-height:1">${gbp(sh.reduce((s,o)=>s+cur(o.x),0))}</div><div style="font:600 17px var(--U)">${sh.length} item${sh.length===1?'':'s'}</div></div>
  ${used.length>1?`<div class="chips">${['All',...used].map(c=>`<button data-a="cat" data-c="${c}" aria-pressed="${c===cat}" style="--c:${c==='All'?'#C6FF00':CATS[c][0]}">${c} ${c==='All'?all.length:all.filter(x=>x.cat===c).length}</button>`).join('')}</div>`:''}
- ${rd.length?`<div class="tiles">${rd.map(({x})=>`<a class="tile" href="#item/${x.id}" style="--c:${CATS[x.cat][0]}"><span style="display:flex;justify-content:space-between;gap:8px"><span>${esc(x.name)}</span><span>Ready</span></span><span class="n">${gbp(cur(x))}</span></a>`).join('')}</div>`:''}
- <div>${w.map(({x,v})=>{const tot=Math.max(1,gap(x.added,v.until)),l=gap(t,v.until);return`<a class="row" href="#item/${x.id}" style="--c:${CATS[x.cat][0]}"><div><span><b>${esc(x.name)} ${gbp(cur(x))}</b><br><span class="sub">${kindOf(x.a)}, ${esc(v.why[0].toLowerCase()+v.why.slice(1))}</span></span><span class="n">${l}<small>d</small></span></div><div class="bar"><i style="width:${Math.min(100,Math.max(0,(1-l/tot)*100))}%"></i></div></a>`}).join('')}</div></div>`}
-function newDraft(o={}){return{id:null,link:'',name:'',price:'',target:'',cat:'Other',auto:true,best:'auto',a:[null,null,null,null,null],named:false,...o}}
+ ${rd.length?`<div class="tiles">${rd.map(({x})=>`<a class="tile" href="#item/${x.id}" style="--c:${CATS[x.cat][0]}"><span style="display:flex;justify-content:space-between;gap:8px"><span>${esc(x.name)}</span><span style="flex:none">Ready</span></span><span class="n">${gbp(cur(x))}</span></a>`).join('')}</div>`:''}
+ <div>${w.map(({x,v})=>{const g=v.s==='goal',tot=g?1:Math.max(1,gap(x.added,v.until)),l=g?1:gap(t,v.until);return`<a class="row" href="#item/${x.id}" style="--c:${CATS[x.cat][0]}"><div><span><b>${esc(x.name)} ${gbp(cur(x))}</b><br><span class="sub">${kindOf(x.a)}, ${esc(v.why[0].toLowerCase()+v.why.slice(1))}</span></span><span class="n">${g?'Goal':l+'<small>d</small>'}</span></div><div class="bar"><i style="width:${Math.min(100,Math.max(0,(1-l/tot)*100))}%"></i></div></a>`}).join('')}</div></div>`}
+function newDraft(o={}){return{id:null,link:'',name:'',price:'',target:'',cat:'Other',auto:true,best:'auto',after:'',a:[null,null,null,null],named:false,...o}}
 function form(id){
- if(!dr||dr.id!==(id||null)){const x=id&&find(id);dr=x?newDraft({id,link:x.shops[0].link,name:x.name,price:String(x.shops[0].p),target:x.target||'',cat:x.cat,auto:false,best:x.best==null?'auto':String(x.best),a:x.a.slice(),named:true}):newDraft()}
+ if(!dr||dr.id!==(id||null)){const x=id&&find(id);dr=x?newDraft({id,link:x.shops[0].link,name:x.name,price:String(x.shops[0].p),target:x.target||'',cat:x.cat,auto:false,best:x.best==null?'auto':String(x.best),after:x.after||'',a:x.a.slice(),named:true}):newDraft()}
  return`<div class="p"><div class="top"><h1>${id?'Edit':'Add'}</h1>${BACK}</div>
  <label class="f">Link<input data-i="link" type="url" inputmode="url" autocomplete="off" value="${esc(dr.link)}"></label>
  <label class="f">Item<input data-i="name" maxlength="80" autocomplete="off" value="${esc(dr.name)}"></label>
  <div class="two"><label class="f">Price (£)<input data-i="price" inputmode="decimal" autocomplete="off" value="${esc(dr.price)}"></label><label class="f">Target (£)<input data-i="target" inputmode="decimal" autocomplete="off" value="${esc(dr.target)}"></label></div>
  <div class="cat" id="cb" style="--c:${CATS[dr.cat][0]}"><select data-i="cat" aria-label="Category">${Object.keys(CATS).map(c=>`<option${c===dr.cat?' selected':''}>${c}</option>`).join('')}</select><span id="cn"></span></div>
  ${id?`<label class="f">Best month<select data-i="best">${[['auto','Automatic'],['any','Any time'],...MON.map((m,i)=>[String(i),m])].map(([v,l])=>`<option value="${v}"${v===dr.best?' selected':''}>${l}</option>`).join('')}</select></label>`:''}
- ${QS.map((q,i)=>`<div class="q" role="group" aria-label="${esc(q[0])}"><div>${q[0]}</div><div class="seg">${q[1].map((o,j)=>`<button data-a="ans" data-q="${i}" data-o="${j}" aria-pressed="${dr.a[i]===j}">${o}</button>`).join('')}</div></div>`).join('')}</div><div id="res"></div>`}
+ ${QS.map((q,i)=>`<div class="q" role="group" aria-label="${esc(q[0])}"><div>${q[0]}</div><div class="seg">${q[1].map((o,j)=>`<button data-a="ans" data-q="${i}" data-o="${j}" aria-pressed="${dr.a[i]===j}">${o}</button>`).join('')}</div></div>`).join('')}<label class="f" style="font-size:18px;font-weight:700;color:var(--k);gap:7px">Buy it after<input data-i="after" maxlength="60" autocomplete="off" value="${esc(dr.after)}"></label></div><div id="res"></div>`}
 function formLive(){
  const c=$('#cb');if(!c)return;c.style.setProperty('--c',CATS[dr.cat][0]);c.querySelector('select').value=dr.cat;
  const n=live().filter(x=>x.cat===dr.cat&&x.id!==dr.id).length;$('#cn').textContent=n?n+' already':'';
  const full=dr.a.every(v=>v!=null),k=full?kindOf(dr.a):'',x=dr.id&&find(dr.id),base=x?x.added:today();
  const ok=full&&url(dr.link)&&dr.name.trim()&&num(dr.price)>0;
- $('#res').innerHTML=`<div class="res" style="--c:${COL[k]||'#DADAE3'}">${full?`<div style="display:flex;justify-content:space-between;align-items:flex-end;gap:10px"><div><div class="n">${k}</div><div style="font-size:18px;font-weight:700">${k==='Emergency'?'No wait':waitOf(k)+' days, '+fd(plus(base,waitOf(k)))}</div></div><div class="n">${score(dr.a)}/10</div></div>`:''}<button class="big solid" data-a="save" ${ok?'':'disabled'}>${dr.id?'Save':'Add to wishlist'}</button></div>`}
+ $('#res').innerHTML=`<div class="res" style="--c:${COL[k]||'#DADAE3'}">${full?`<div style="display:flex;justify-content:space-between;align-items:flex-end;gap:10px"><div><div class="n">${k}</div><div style="font-size:18px;font-weight:700">${k==='Emergency'?'No wait':dr.after.trim()&&!(x&&x.afterDone&&x.after===dr.after.trim())?'After '+esc(dr.after.trim().replace(/^after\s+/i,'')):waitOf(k)+' days, '+fd(plus(base,waitOf(k)))}</div></div><div class="n">${score(dr.a)}/9</div></div>`:''}<button class="big solid" data-a="save" ${ok?'':'disabled'}>${dr.id?'Save':'Add to wishlist'}</button></div>`}
 function chart(x){const h=x.hist.slice();const t=today();if(h[h.length-1].d!==t)h.push({d:t,p:h[h.length-1].p});if(h.length===1)h.push(h[0]);
  const ps=h.map(o=>o.p).concat(x.target||[]),mx=Math.max(...ps),mn=Math.min(...ps),span=Math.max(1,gap(h[0].d,h[h.length-1].d)),W=354;
  const X=(o,i)=>4+gap(h[0].d,o.d)/span*(W-74),Y=p=>mx===mn?70:34+(mx-p)/(mx-mn)*64;
@@ -187,16 +188,17 @@ function chart(x){const h=x.hist.slice();const t=today();if(h[h.length-1].d!==t)
  return`<svg role="img" aria-label="Price from ${gbp(a.p)} on ${fs(a.d)} to ${gbp(b.p)} now" viewBox="0 0 ${W} 150" style="width:100%;display:block"><path d="${ar}" fill="${c}"/>${x.target?`<path d="M0 ${ty}H${W}" stroke="#101014" stroke-width="2" stroke-dasharray="5 6"/>`:''}<path d="${d}" fill="none" stroke="#101014" stroke-width="4"/><g fill="#101014" font-size="15" font-weight="700"><text x="0" y="${Y(a.p)-10}">${gbp(a.p)}</text>${a.p!==b.p?`<text x="${W}" y="${Y(b.p)+(b.p<a.p?22:-10)}" text-anchor="end">${gbp(b.p)}</text>`:''}</g><g fill="#5B5B6B" font-size="14" font-weight="600"><text x="0" y="146">${fs(a.d)}</text><text x="${W}" y="146" text-anchor="end">${a.d===b.d?'':fs(b.d)}</text></g></svg>`}
 function item(id){const x=find(id);if(!x||x.done){return list()}
  const v=verdict(x),k=kindOf(x.a),l=v.until?gap(today(),v.until):0,q=encodeURIComponent(x.name),amz=x.shops.some(s=>/(^|\.)amazon\./.test(host(s.link)));
- const head={buy:'Ready',hold:'Hold',wait:'Wait'}[v.s],hc={buy:'#C6FF00',hold:'#FFE600',wait:'#DADAE3'}[v.s];
+ const head={buy:'Ready',hold:'Hold',wait:'Wait',goal:'Goal'}[v.s],hc={buy:'#C6FF00',hold:'#FFE600',wait:'#DADAE3',goal:'#B78CFF'}[v.s];
  return`<div class="hero" style="--c:${CATS[x.cat][0]}"><div class="top">${BACK}<button data-a="go" data-h="edit/${id}" style="height:44px;padding:0 16px;background:transparent;border-color:var(--k)">Edit</button></div>
- <div><h1>${esc(x.name)}</h1><div class="n">${gbp(cur(x))}</div></div><div class="m"><span>${k} ${score(x.a)}/10</span><span>${gbp(cur(x)/USES[x.a[2]])} a use</span></div></div>
- <div class="p" style="padding-top:20px"><div style="display:flex;justify-content:space-between;align-items:center;gap:12px"><div><div class="n hl" style="font-size:26px;--c:${hc}">${head}</div><div style="font-size:18px;margin-top:6px">${esc(v.why[0].toUpperCase()+v.why.slice(1))}</div></div>${v.until?`<div style="text-align:right"><div class="n" style="font-size:26px;padding:4px 0">${l}d</div><div style="font-size:18px;margin-top:6px">${fd(v.until)}</div></div>`:''}</div>
+ <div><h1>${esc(x.name)}</h1><div class="n">${gbp(cur(x))}</div></div><div class="m"><span>${k} ${score(x.a)}/9</span><span>${gbp(cur(x)/USES[x.a[2]])} a use</span></div></div>
+ <div class="p" style="padding-top:20px"><div style="display:flex;justify-content:space-between;align-items:center;gap:12px"><div><div class="n hl" style="font-size:26px;--c:${hc}">${head}</div><div style="font-size:18px;margin-top:6px">${v.s==='goal'?'':esc(v.why[0].toUpperCase()+v.why.slice(1))}</div></div>${v.until?`<div style="text-align:right"><div class="n" style="font-size:26px;padding:4px 0">${l}d</div><div style="font-size:18px;margin-top:6px">${fd(v.until)}</div></div>`:''}</div>
+ ${x.after?`<div class="line" style="border-bottom:2px solid var(--line);font-size:18px"><span style="overflow-wrap:anywhere">After ${esc(x.after)}</span><button data-a="goal" data-id="${id}" aria-pressed="${!!x.afterDone}" style="width:86px;height:48px;flex:none;${x.afterDone?'background:var(--lime)':''}">Done</button></div>`:''}
  ${chart(x)}
  <div class="st"><div style="--c:#00F0FF"><div class="n">${gbp(lo(x))}</div><div class="sub">lowest</div></div><div><div class="n">${gbp(hi(x))}</div><div class="sub">highest</div></div>${x.target?`<div style="--c:#C6FF00"><div class="n">${gbp(x.target)}</div><div class="sub">target</div></div>`:''}</div>
  <div>${x.shops.map((s,i)=>`<div class="line"><a href="${esc(s.link)}" target="_blank" rel="noopener noreferrer">${esc(host(s.link))}</a><span style="display:flex;align-items:center;gap:10px"><b>${gbp(s.p)}</b>${i?`<button class="sq" style="border-color:var(--bd)" data-a="delshop" data-id="${id}" data-n="${i}" aria-label="Remove ${esc(host(s.link))}">${I('M6 6l12 12M18 6L6 18')}</button>`:''}</span></div>`).join('')}<div class="line"><button class="btn" data-a="addshop" data-id="${id}" style="border-color:var(--bd)">Add another shop</button></div></div>
  <div class="two"><a class="btn" target="_blank" rel="noopener noreferrer" href="https://www.google.com/search?tbm=shop&q=${q}">Compare shops</a><a class="btn" target="_blank" rel="noopener noreferrer" href="${amz?'https://uk.camelcamelcamel.com/search?sq='+q:'https://pricespy.co.uk/s/'+encodeURIComponent(x.name.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,''))}">Price history</a></div>
  <div style="display:flex;align-items:center;justify-content:space-between;font-size:18px;font-weight:700"><span>Still want it?</span><div style="display:flex;gap:6px"><button data-a="still" data-id="${id}" aria-pressed="${x.still===today()}" style="width:76px;height:48px;border-color:var(--k);${x.still===today()?'background:var(--lime)':''}">Yes</button><button data-a="drop" data-id="${id}" style="width:76px;height:48px">No</button></div></div></div>
- ${v.s==='wait'?`<div style="background:#DADAE3;min-height:64px;display:flex;align-items:center;justify-content:center;gap:10px;font-size:18px;font-weight:700;padding-bottom:env(safe-area-inset-bottom)">${I('M5 11h14v10H5zM8 11V8a4 4 0 0 1 8 0v3')}Locked until ${fd(v.un)}</div>`:`<div style="padding:0 18px calc(20px + env(safe-area-inset-bottom))"><button class="big" data-a="buy" data-id="${id}">Bought it</button></div>`}`}
+ ${v.s==='wait'||v.s==='goal'?`<div style="background:#DADAE3;min-height:64px;display:flex;align-items:center;justify-content:center;gap:10px;font-size:18px;font-weight:700;padding-bottom:env(safe-area-inset-bottom)">${I('M5 11h14v10H5zM8 11V8a4 4 0 0 1 8 0v3')}${v.s==='goal'?'Locked until done':'Locked until '+fd(v.un)}</div>`:`<div style="padding:0 18px calc(20px + env(safe-area-inset-bottom))"><button class="big" data-a="buy" data-id="${id}">Bought it</button></div>`}`}
 function prices(){const rows=live().slice().sort((a,b)=>a.added<b.added?-1:1).flatMap(x=>x.shops.map((s,i)=>({x,s,i}))),t=today(),ok=s=>gap(s.c,t)<7;
  return`<div class="p"><div class="top"><h1>Prices</h1><div class="n" style="font-size:24px">${rows.filter(r=>ok(r.s)).length}/${rows.length}</div></div><div>${rows.map(({x,s,i})=>{const o=ok(s),d=s.was==null?0:r2(s.p-s.was),nm=x.name+(x.shops.length>1?', '+host(s.link):'');
  return`<div class="pr" style="--c:${CATS[x.cat][0]}"><div style="flex:1;min-width:0"><a href="${esc(s.link)}" target="_blank" rel="noopener noreferrer">${esc(x.name)}</a><div class="sub">${x.shops.length>1?esc(host(s.link))+', ':''}${o?(s.was!=null?'was '+gbp(s.was):gbp(s.p)):'was '+gbp(s.p)}</div></div>${o?(s.was==null?'':`<span class="n" style="--d:${d<0?'#C6FF00':d>0?'#FF8A8A':'#DADAE3'}">${d?(d<0?'−':'+')+gbp(Math.abs(d)):'same'}</span>`):`<button data-a="same" data-id="${x.id}" data-n="${i}" aria-label="${esc(nm)} same price">Same</button>`}<input class="${o?'on':''}" data-p="${x.id}" data-n="${i}" inputmode="decimal" autocomplete="off" placeholder="£" aria-label="${esc(nm)} price now" value="${o?s.p:''}"></div>`}).join('')}</div></div>`}
@@ -227,11 +229,12 @@ function sheet(html,ok){const d=$('#dlg');d.innerHTML=`<form method="dialog" nov
 /* ---------- actions ---------- */
 const A={go:e=>go(e.h),back,cat:e=>{cat=e.c;keep()},mon:e=>{mon=+e.m;keep()},tab:e=>{tab=e.t;keep()},yr:e=>{yr+=+e.n;keep()},
 ans:e=>{dr.a[+e.q]=+e.o;document.querySelectorAll(`[data-a=ans][data-q="${e.q}"]`).forEach(b=>b.setAttribute('aria-pressed',b.dataset.o===e.o));formLive()},
-save(){const p=num(dr.price),l=url(dr.link),t=today(),tg=num(dr.target)||null,best=dr.best==='auto'?null:dr.best==='any'?'any':+dr.best;let x;
- if(dr.id){x=find(dr.id);Object.assign(x,{name:dr.name.trim(),cat:dr.cat,target:tg,best,a:dr.a.slice()});x.shops[0].link=l;if(x.shops[0].p!==p){x.shops[0].p=p;x.hist[x.hist.length-1].p=cur(x)}save();back()}
- else{x={id:uid(),name:dr.name.trim(),cat:dr.cat,target:tg,best,a:dr.a.slice(),added:t,shops:[{link:l,p,c:t}],hist:[{d:t,p}]};S.items.push(x);save();dr=null;cat='All';if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});location.replace('#item/'+x.id)}},
+save(){const p=num(dr.price),l=url(dr.link),t=today(),tg=num(dr.target)||null,af=dr.after.trim().replace(/^after\s+/i,''),best=dr.best==='auto'?null:dr.best==='any'?'any':+dr.best;let x;
+ if(dr.id){x=find(dr.id);if(af!==(x.after||''))x.afterDone=null;Object.assign(x,{after:af,name:dr.name.trim(),cat:dr.cat,target:tg,best,a:dr.a.slice()});x.shops[0].link=l;if(x.shops[0].p!==p){x.shops[0].p=p;x.hist[x.hist.length-1].p=cur(x)}save();back()}
+ else{x={id:uid(),after:af,name:dr.name.trim(),cat:dr.cat,target:tg,best,a:dr.a.slice(),added:t,shops:[{link:l,p,c:t}],hist:[{d:t,p}]};S.items.push(x);save();dr=null;cat='All';if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});location.replace('#item/'+x.id)}},
 same:e=>setPrice(e.id,+e.n,find(e.id).shops[+e.n].p),
 still:e=>{const x=find(e.id);x.still=x.still===today()?null:today();save();keep()},
+goal(e){const x=find(e.id);x.afterDone=x.afterDone?null:today();save();keep()},
 drop(e){const x=find(e.id);x.done={s:'dropped',d:today(),p:cur(x)};save();go('list');toast('Taken off',()=>{delete x.done;save();render()})},
 buy(e){const x=find(e.id);sheet(`<h2>Bought it</h2><label class="f">Price paid (£)<input id="paid" inputmode="decimal" value="${cur(x)}"></label><button class="big solid">Save</button>`,d=>{const p=num(d.querySelector('#paid').value);if(p==null){toast('Type a price, like 24.99');return false}x.done={s:'bought',d:today(),p};save();go('list')})},
 addshop(e){const x=find(e.id);sheet(`<h2>Another shop</h2><label class="f">Link<input id="sl" type="url" autocomplete="off"></label><label class="f">Price (£)<input id="sp" inputmode="decimal" autocomplete="off"></label><button class="big solid">Save</button>`,d=>{const l=url(d.querySelector('#sl').value),p=num(d.querySelector('#sp').value);if(!l||!(p>0)){toast(!l?'Paste the full link':'Type a price, like 24.99');return false}x.shops.push({link:l,p,c:today()});record(x);save();keep()})},
